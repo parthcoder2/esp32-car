@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ESP32 4WD Web Bluetooth</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #121212;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      user-select: none;
+    }
+    button {
+      background: #2b2b2b;
+      color: #fff;
+      border: 2px solid #444;
+      border-radius: 14px;
+      font-size: 1.3rem;
+      font-weight: bold;
+      padding: 20px;
+      touch-action: manipulation;
+    }
+    button:active { background: #007bff; border-color: #4da3ff; }
+    #connectBtn { background: #198754; border-color: #28a745; margin-bottom: 15px; padding: 12px 24px; }
+    .pad {
+      display: grid;
+      grid-template-columns: repeat(3, 95px);
+      grid-template-rows: repeat(3, 95px);
+      gap: 12px;
+      margin-top: 15px;
+    }
+    .slider-box { margin-top: 25px; width: 280px; text-align: center; }
+    input[type=range] { width: 100%; }
+  </style>
+</head>
+<body>
+
+  <button id="connectBtn">Connect Bluetooth</button>
+  <div id="status">Status: Disconnected</div>
+
+  <div class="pad">
+    <div></div>
+    <button data-cmd="F">▲</button>
+    <div></div>
+    <button data-cmd="L">◀</button>
+    <button data-cmd="S" style="background:#dc3545;">STOP</button>
+    <button data-cmd="R">▶</button>
+    <div></div>
+    <button data-cmd="B">▼</button>
+    <div></div>
+  </div>
+
+  <div class="slider-box">
+    <label>Speed: <span id="spdVal">200</span></label><br>
+    <input type="range" id="speedSlider" min="80" max="255" value="200">
+  </div>
+
+  <script>
+    const SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const CHAR_UUID    = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+    let bleChar = null;
+    const encoder = new TextEncoder();
+
+    async function sendCmd(text) {
+      if (!bleChar) return;
+      try {
+        await bleChar.writeValueWithoutResponse(encoder.encode(text));
+      } catch (e) {
+        console.log(e);
+      }
+    }
+
+    document.getElementById('connectBtn').addEventListener('click', async () => {
+      try {
+        const device = await navigator.bluetooth.requestDevice({
+          filters: [{ name: 'ESP32_4WD_Web' }],
+          optionalServices: [SERVICE_UUID]
+        });
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        bleChar = await service.getCharacteristic(CHAR_UUID);
+
+        document.getElementById('status').textContent = 'Status: Connected';
+        device.addEventListener('gattserverdisconnected', () => {
+          document.getElementById('status').textContent = 'Status: Disconnected';
+          bleChar = null;
+        });
+      } catch (err) {
+        alert('Bluetooth Error: ' + err);
+      }
+    });
+
+    document.querySelectorAll('[data-cmd]').forEach(btn => {
+      const cmd = btn.getAttribute('data-cmd');
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); sendCmd(cmd); });
+      btn.addEventListener('pointerup',   (e) => { e.preventDefault(); sendCmd('S'); });
+      btn.addEventListener('pointerleave',() => sendCmd('S'));
+    });
+
+    const slider = document.getElementById('speedSlider');
+    slider.addEventListener('input', () => {
+      document.getElementById('spdVal').textContent = slider.value;
+    });
+    slider.addEventListener('change', () => {
+      sendCmd('V' + slider.value);
+    });
+  </script>
+</body>
+</html>
